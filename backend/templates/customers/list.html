@@ -1,0 +1,186 @@
+{% extends "base.html" %}
+{% set active_page = "customers" %}
+
+{% block title %}Customers{% endblock %}
+{% block page_title %}Customer Management{% endblock %}
+
+{% block content %}
+<!-- Filter Bar -->
+<div class="filter-bar">
+    <form method="GET" action="/customers" class="row g-2 align-items-end">
+        <div class="col-md-3">
+            <label class="form-label small fw-semibold">Cari Nama</label>
+            <input type="text" class="form-control form-control-sm" name="search" value="{{ search }}" placeholder="Cari customer...">
+        </div>
+        <div class="col-md-2">
+            <label class="form-label small fw-semibold">Status</label>
+            <select class="form-select form-select-sm" name="status">
+                <option value="">Semua</option>
+                <option value="belum" {% if status_filter == 'belum' %}selected{% endif %}>Belum</option>
+                <option value="janji_bayar" {% if status_filter == 'janji_bayar' %}selected{% endif %}>Janji Bayar</option>
+                <option value="bayar" {% if status_filter == 'bayar' %}selected{% endif %}>Bayar</option>
+                <option value="tidak_ketemu" {% if status_filter == 'tidak_ketemu' %}selected{% endif %}>Tidak Ketemu</option>
+            </select>
+        </div>
+        <div class="col-md-2">
+            <label class="form-label small fw-semibold">Agent</label>
+            <select class="form-select form-select-sm" name="agent_id">
+                <option value="">Semua Agent</option>
+                {% for agent in agents %}
+                <option value="{{ agent.id }}" {% if agent_filter == agent.id %}selected{% endif %}>{{ agent.name }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="col-md-2">
+            <button type="submit" class="btn btn-primary btn-sm w-100">
+                <i class="bi bi-search me-1"></i>Filter
+            </button>
+        </div>
+        <div class="col-md-3 text-end">
+            <button type="button" class="btn btn-success btn-sm" data-bs-toggle="modal" data-bs-target="#uploadModal">
+                <i class="bi bi-upload me-1"></i>Upload Excel
+            </button>
+            <button type="button" class="btn btn-info btn-sm" id="bulkAssignBtn" disabled data-bs-toggle="modal" data-bs-target="#assignModal">
+                <i class="bi bi-person-check me-1"></i>Assign (<span id="selectedCount">0</span>)
+            </button>
+        </div>
+    </form>
+</div>
+
+<!-- Customer Table -->
+<div class="table-card">
+    <div class="card-header d-flex justify-content-between align-items-center">
+        <span><i class="bi bi-people me-2"></i>Daftar Customer ({{ total }})</span>
+    </div>
+    <div class="table-responsive">
+        <table class="table table-hover mb-0">
+            <thead>
+                <tr>
+                    <th><input type="checkbox" id="selectAll" class="form-check-input"></th>
+                    <th>Nama</th>
+                    <th>Alamat</th>
+                    <th>Phone</th>
+                    <th>Agent</th>
+                    <th>Status</th>
+                    <th>Aksi</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for c in customers %}
+                <tr>
+                    <td><input type="checkbox" class="form-check-input row-checkbox" value="{{ c.id }}"></td>
+                    <td><strong>{{ c.name }}</strong></td>
+                    <td class="small text-muted" style="max-width: 250px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">{{ c.address or '-' }}</td>
+                    <td class="small">{{ c.phone or '-' }}</td>
+                    <td class="small">{{ c.agent.name if c.agent else '<span class="text-muted">Belum assign</span>' | safe }}</td>
+                    <td>
+                        <span class="badge badge-{{ c.status }}">{{ c.status | replace('_', ' ') | title }}</span>
+                    </td>
+                    <td>
+                        <button class="btn btn-outline-danger btn-sm" onclick="confirmDelete('/customers/{{ c.id }}/delete', '{{ c.name }}')">
+                            <i class="bi bi-trash"></i>
+                        </button>
+                    </td>
+                </tr>
+                {% endfor %}
+                {% if not customers %}
+                <tr><td colspan="7" class="text-center text-muted py-4">Tidak ada data customer</td></tr>
+                {% endif %}
+            </tbody>
+        </table>
+    </div>
+
+    <!-- Pagination -->
+    {% if total_pages > 1 %}
+    <div class="p-3 border-top">
+        <nav>
+            <ul class="pagination pagination-sm justify-content-center mb-0">
+                <li class="page-item {% if page == 1 %}disabled{% endif %}">
+                    <a class="page-link" href="?page={{ page - 1 }}&status={{ status_filter or '' }}&agent_id={{ agent_filter or '' }}&search={{ search }}">&laquo;</a>
+                </li>
+                {% for p in range(1, total_pages + 1) %}
+                {% if p <= 3 or p > total_pages - 3 or (p >= page - 1 and p <= page + 1) %}
+                <li class="page-item {% if p == page %}active{% endif %}">
+                    <a class="page-link" href="?page={{ p }}&status={{ status_filter or '' }}&agent_id={{ agent_filter or '' }}&search={{ search }}">{{ p }}</a>
+                </li>
+                {% elif p == 4 or p == total_pages - 3 %}
+                <li class="page-item disabled"><span class="page-link">...</span></li>
+                {% endif %}
+                {% endfor %}
+                <li class="page-item {% if page == total_pages %}disabled{% endif %}">
+                    <a class="page-link" href="?page={{ page + 1 }}&status={{ status_filter or '' }}&agent_id={{ agent_filter or '' }}&search={{ search }}">&raquo;</a>
+                </li>
+            </ul>
+        </nav>
+    </div>
+    {% endif %}
+</div>
+
+<!-- Upload Modal -->
+<div class="modal fade" id="uploadModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title"><i class="bi bi-upload me-2"></i>Upload Data Customer</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <form method="POST" action="/customers/upload" enctype="multipart/form-data">
+                <div class="modal-body">
+                    <div class="alert alert-info small py-2">
+                        <i class="bi bi-info-circle me-1"></i>
+                        Format Excel: Kolom A = Nama, B = Alamat, C = Phone. Baris pertama = header.
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label small fw-semibold">File Excel (.xlsx)</label>
+                        <input type="file" class="form-control" name="file" accept=".xlsx" required>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label small fw-semibold">Assign ke Agent (opsional)</label>
+                        <select class="form-select" name="agent_id">
+                            <option value="">-- Belum assign --</option>
+                            {% for agent in agents %}
+                            <option value="{{ agent.id }}">{{ agent.name }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Batal</button>
+                    <button type="submit" class="btn btn-success"><i class="bi bi-upload me-1"></i>Upload</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- Assign Modal -->
+<div class="modal fade" id="assignModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title"><i class="bi bi-person-check me-2"></i>Assign ke Agent</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <form method="POST" action="/customers/assign" id="assignForm">
+                <input type="hidden" name="customer_ids" id="assignCustomerIds">
+                <div class="modal-body">
+                    <p class="small text-muted">Customer yang dipilih akan di-assign ke agent yang dipilih.</p>
+                    <div class="mb-3">
+                        <label class="form-label small fw-semibold">Pilih Agent</label>
+                        <select class="form-select" name="agent_id" required>
+                            <option value="">-- Pilih Agent --</option>
+                            {% for agent in agents %}
+                            <option value="{{ agent.id }}">{{ agent.name }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Batal</button>
+                    <button type="button" class="btn btn-primary" onclick="submitAssign()"><i class="bi bi-check me-1"></i>Assign</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+{% endblock %}

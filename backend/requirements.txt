@@ -1,0 +1,17 @@
+fastapi
+uvicorn[standard]
+sqlalchemy
+pymysql
+alembic
+python-jose[cryptography]
+passlib[bcrypt]
+python-multipart
+jinja2
+pydantic
+pydantic-settings
+python-dotenv
+openpyxl
+pytz
+pillow
+httpx
+aiofiles
